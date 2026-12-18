@@ -1,6 +1,8 @@
 #include "menu.h"
 #include "task_manager.h"
 #include <iostream>
+#include <climits>
+#include <iomanip>
 #include <filesystem>
 #include <utility>
 #include <sstream>
@@ -46,32 +48,68 @@ bool commit(TaskManager& manager, TaskManager& updated) {
 
 void show(const std::vector<Task>& tasks) {
     if (tasks.empty()) std::cout << "Список пуст.\n";
-    for (const Task& t : tasks)
+    for (const Task& t : tasks) {
         std::cout << "#" << t.id << " | " << priorityLabel(t.priority) << " | "
-                  << statusLabel(t.status) << " | " << t.title << '\n';
+                  << statusLabel(t.status) << " | " << t.title;
+        if (!t.deadline.empty()) std::cout << " | до " << t.deadline;
+        std::cout << '\n';
+    }
 }
 
-void promptAndAddTask(TaskManager& manager) {
+bool readDeadline(std::string& date) {
+    while (std::cout << "Срок ГГГГ-ММ-ДД (Enter — без срока): "
+           && std::getline(std::cin, date)) {
+        if (TaskManager::validDeadline(date)) return true;
+        std::cout << "Проверьте дату и формат.\n";
+    }
+    return false;
+}
+
+void promptTask(TaskManager& manager, int id = 0) {
     std::cout << "Название (Enter — отмена): ";
-    std::string title;
+    std::string title, date;
     if (!std::getline(std::cin, title) || title.find_first_not_of(" \t\r") == std::string::npos) return;
     int choice;
-    if (!readNumber("Приоритет: 1 — низкий, 2 — средний, 3 — высокий: ", 1, 3, choice)) return;
+    if (!readNumber("Приоритет: 1 — низкий, 2 — средний, 3 — высокий: ", 1, 3, choice)
+        || !readDeadline(date)) return;
+    auto priority = static_cast<Priority>(choice);
     TaskManager updated = manager;
-    int id = updated.addTask(title, static_cast<Priority>(choice));
-    if (!id || !commit(manager, updated)) return;
-    std::cout << "Добавлена задача #" << id << ".\n";
+    if (!id) id = updated.addTask(title, priority, date);
+    else if (!updated.editTask(id, title, priority, date)) return;
+    if (id && commit(manager, updated)) std::cout << "Сохранена задача #" << id << ".\n";
+    if (!id) std::cerr << "Не удалось создать задачу.\n";
 }
 
-void promptAndChangeStatus(TaskManager& manager) {
-    if (manager.count() == 0) { show(manager.byPriority()); return; }
+const char* statusPrompt = "Статус: 1 — запланирована, 2 — в работе, 3 — выполнена: ";
+
+void changeTask(TaskManager& manager, int command) {
+    if (!manager.count()) { show({}); return; }
     int id, choice;
-    if (!readNumber("Номер задачи: ", 1, manager.count(), id)) return;
-    if (!readNumber("Статус: 1 — запланирована, 2 — в работе, 3 — выполнена: ", 1, 3, choice)) return;
-    auto status = static_cast<Status>(choice);
+    if (!readNumber("Номер задачи: ", 1, INT_MAX, id)) return;
+    const Task* task = manager.find(id);
+    if (!task) {
+        std::cout << "Задача не найдена.\n";
+        return;
+    }
+    show({*task});
+    if (command == 5) { promptTask(manager, id); return; }
     TaskManager updated = manager;
-    if (!updated.changeStatus(id, status) || !commit(manager, updated)) return;
-    std::cout << "Задача #" << id << ": " << statusLabel(status) << ".\n";
+    if (command == 6) {
+        if (!readNumber("Удалить задачу? 1 — да, 0 — отмена: ", 0, 1, choice) || !choice) return;
+        if (updated.removeTask(id) && commit(manager, updated)) std::cout << "Задача удалена.\n";
+    } else {
+        if (!readNumber(statusPrompt, 1, 3, choice)) return;
+        auto status = static_cast<Status>(choice);
+        if (updated.changeStatus(id, status) && commit(manager, updated))
+            std::cout << "Задача #" << id << ": " << statusLabel(status) << ".\n";
+    }
+}
+
+void showStatistics(const TaskManager& manager) {
+    const auto stats = manager.statistics();
+    std::cout << "Всего: " << manager.count() << ", запланировано: " << stats.planned
+              << ", в работе: " << stats.active << ", выполнено: " << stats.done
+              << " (" << std::fixed << std::setprecision(1) << stats.completionPercent() << "%)\n";
 }
 } // namespace
 
@@ -87,18 +125,30 @@ void runMenu() {
         std::cerr << "Не удалось прочитать tasks.txt. Проверьте формат и права доступа. Файл сохранён без изменений.\n";
         return;
     }
+    const char* menu =
+        "\n1 — Добавить        2 — По приоритету   3 — Изменить статус\n"
+        "4 — По статусу      5 — Редактировать   6 — Удалить\n"
+        "7 — Поиск           8 — По сроку        9 — Статистика\n0 — Выход\n> ";
     int command;
-    while (readNumber("\n1 — Добавить, 2 — Список, 3 — Изменить статус, 4 — По статусу, 0 — Выход\n> ", 0, 4, command)) {
+    while (readNumber(menu, 0, 9, command)) {
         switch (command) {
-            case 1: promptAndAddTask(manager); break;
+            case 1: promptTask(manager); break;
             case 2: show(manager.byPriority()); break;
-            case 3: promptAndChangeStatus(manager); break;
+            case 3: case 5: case 6: changeTask(manager, command); break;
             case 4: {
                 int choice;
-                if (readNumber("Статус: 1 — запланирована, 2 — в работе, 3 — выполнена: ", 1, 3, choice))
+                if (readNumber(statusPrompt, 1, 3, choice))
                     show(manager.byStatus(static_cast<Status>(choice)));
                 break;
             }
+            case 7: {
+                std::string query;
+                std::cout << "Часть названия с учётом регистра: ";
+                if (std::getline(std::cin, query)) show(manager.search(query));
+                break;
+            }
+            case 8: show(manager.ordered(DeadlineOrder{})); break;
+            case 9: showStatistics(manager); break;
             case 0: return;
         }
     }
