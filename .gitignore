@@ -1,6 +1,14 @@
-# В репозиторий входят только исходники и инструкция.
-/*
+# Публикуем только исходники, инструкцию и учебный пример.
+*
 !/.gitignore
 !/README.md
-!/*.cpp
-!/*.h
+!/include/
+!/include/*.h
+!/src/
+!/src/*.cpp
+!/tests/
+!/tests/*.cpp
+!/docs/
+!/docs/*.md
+!/data/
+!/data/example.txt
