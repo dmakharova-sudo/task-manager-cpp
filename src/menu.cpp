@@ -35,11 +35,11 @@ bool readNumber(const char* prompt, int min, int max, int& value) {
     return false;
 }
 
-constexpr const char* fileName = "tasks.txt";
+constexpr const char* fileName = "data/tasks.txt";
 
 bool commit(TaskManager& manager, TaskManager& updated) {
     if (!updated.save(fileName)) {
-        std::cerr << "Ошибка записи tasks.txt. Изменение отменено.\n";
+        std::cerr << "Ошибка записи data/tasks.txt. Изменение отменено.\n";
         return false;
     }
     manager = std::move(updated);
@@ -122,7 +122,7 @@ void runMenu() {
     std::error_code error;
     bool exists = std::filesystem::exists(fileName, error);
     if (error || (exists && !manager.load(fileName))) {
-        std::cerr << "Не удалось прочитать tasks.txt. Проверьте формат и права доступа. Файл сохранён без изменений.\n";
+        std::cerr << "Не удалось прочитать data/tasks.txt. Проверьте формат и права доступа. Файл сохранён без изменений.\n";
         return;
     }
     const char* menu =

@@ -21,6 +21,20 @@ bool readQuoted(std::istream& row, std::string& value) {
     row >> std::ws;
     return row.peek() == '"' && (row >> std::quoted(value));
 }
+
+bool readTask(const std::string& line, Task& task) {
+    std::istringstream row(line);
+    int priority, status;
+    char extra;
+    if (!(row >> task.id >> priority >> status)) return false;
+    if (!readQuoted(row, task.title) || !readQuoted(row, task.deadline)) return false;
+    if (row >> extra) return false;
+
+    task.priority = static_cast<Priority>(priority);
+    task.status = static_cast<Status>(status);
+    return status >= 1 && status <= 3
+        && validFields(task.title, task.priority, task.deadline);
+}
 }
 
 bool TaskManager::validDeadline(const std::string& date) {
@@ -166,32 +180,20 @@ bool TaskManager::load(const std::string& path) {
     std::string line;
     if (!std::getline(in, line)) return false;
     std::istringstream header(line);
+    std::string version;
     int size, next;
     char extra;
-    // Старый формат: только число записей, номера от 1 до size.
-    const bool legacy = line.rfind("TASKS2 ", 0) != 0;
-    if (legacy) {
-        if (!(header >> size) || size < 0 || size == INT_MAX) return false;
-        next = size + 1;
-    } else {
-        std::string version;
-        if (!(header >> version >> size >> next) || size < 0 || next <= size) return false;
-    }
-    if (header >> extra) return false;
+    if (!(header >> version >> size >> next) || version != "TASKS2") return false;
+    if (size < 0 || next <= size || (header >> extra)) return false;
 
     std::vector<Task> loaded;
+    int previousId = 0;
     for (int i = 0; i < size; ++i) {
-        if (!std::getline(in, line)) return false;
-        std::istringstream row(line);
-        int id, priority, status;
-        std::string title, date;
-        if (!(row >> id >> priority >> status) || !readQuoted(row, title)
-            || (!legacy && !readQuoted(row, date)) || (row >> extra)) return false;
-        if (id <= 0 || id >= next || (!loaded.empty() && id <= loaded.back().id)
-            || (legacy && id != i + 1) || status < 1 || status > 3
-            || !validFields(title, static_cast<Priority>(priority), date)) return false;
-        loaded.push_back({id, title, static_cast<Priority>(priority),
-                          static_cast<Status>(status), date});
+        Task task;
+        if (!std::getline(in, line) || !readTask(line, task)) return false;
+        if (task.id <= previousId || task.id >= next) return false;
+        previousId = task.id;
+        loaded.push_back(task);
     }
     if (std::getline(in, line) || !in.eof() || in.bad()) return false;
     tasks.swap(loaded);

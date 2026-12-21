@@ -94,8 +94,10 @@ TEST_F(FileTest, RoundTrip) {
 TEST_F(FileTest, BadFileLeavesTasksIntact) {
     TaskManager m;
     m.addTask("Original", Priority::high);
-    for (auto data : {"", "2\n1 1 1 \"A\"\n", "1\n2 1 1 \"A\"", "1\n1 9 2 \"A\"",
-                      "1\n1 1 4 \"A\"", "1\n1 1 1 \" \"", "0\nextra"}) {
+    for (auto data : {"", "TASKS2 2 3\n1 1 1 \"A\" \"\"\n", "TASKS2 1 2\n2 1 1 \"A\" \"\"",
+                      "TASKS2 1 2\n1 9 2 \"A\" \"\"", "TASKS2 1 2\n1 1 4 \"A\" \"\"",
+                      "TASKS2 1 2\n1 1 1 \" \" \"\"", "TASKS2 0 1\nextra",
+                      "TASKS2 0 1 extra", "TASKS2 1 2\n1 1 1 \"A\" \"\" extra"}) {
         std::ofstream(path) << data;
         EXPECT_FALSE(m.load(path));
         ASSERT_EQ(m.count(), 1);
@@ -193,19 +195,12 @@ TEST_F(FileTest, EmptyListKeepsCounter) {
     EXPECT_EQ(restored.addTask("B", Priority::medium), 2);
 }
 
-TEST_F(FileTest, LegacyDataMigration) {
-    std::ofstream(path) << "1\n1 2 3 \"Мой отчёт\"\n";
+TEST_F(FileTest, RejectsUnsupportedFormats) {
     TaskManager m;
-    ASSERT_TRUE(m.load(path));
-    ASSERT_NE(m.find(1), nullptr);
-    EXPECT_TRUE(m.find(1)->deadline.empty());
-    EXPECT_EQ(m.find(1)->status, Status::done);
-    EXPECT_EQ(m.addTask("B", Priority::medium), 2);
-    ASSERT_TRUE(m.save(path));
-    std::string header;
-    std::ifstream in(path);
-    std::getline(in, header);
-    EXPECT_EQ(header, "TASKS2 2 3");
+    for (auto data : {"1\n1 2 3 \"A\"\n", "TASKS3 0 1"}) {
+        std::ofstream(path) << data;
+        EXPECT_FALSE(m.load(path));
+    }
 }
 
 TEST_F(FileTest, DamagedNewFormat) {

@@ -14,7 +14,7 @@ struct Task {
     std::string deadline;  // ГГГГ-ММ-ДД или пустая строка
 };
 
-// Стратегия задаёт только порядок сравнения. Сам алгоритм общий.
+// Стратегия задаёт только порядок сравнения
 class TaskOrder {
 public:
     virtual bool before(const Task& a, const Task& b) const = 0;
